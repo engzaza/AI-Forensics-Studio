@@ -1,0 +1,9 @@
+/ai-media-processor
+├── .env                  # Environment configuration (DO NOT COMMIT)
+├── .gitignore            # Files to exclude from Git
+├── requirements.txt      # Python libraries list
+├── main.py               # FastAPI Server & Upload Endpoint
+├── tasks.py              # Celery Worker & Processing Logic (FFmpeg/AI)
+├── config.py             # Environment settings parser
+├── frontend.html         # Client-side interface
+└── README.md             # Project description

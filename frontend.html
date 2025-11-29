@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Media Processor - Client Interface</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 600px; margin: 50px auto; }
+        #statusArea { border: 1px solid #ccc; padding: 15px; margin-top: 20px; }
+        .status-queued { color: orange; }
+        .status-processing { color: blue; }
+        .status-completed { color: green; font-weight: bold; }
+        .status-failed { color: red; font-weight: bold; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <h1>Upload Media for AI Processing</h1>
+    <input type="file" id="mediaFile" accept="video/*,audio/*">
+    <button onclick="uploadFile()">Start Processing</button>
+    
+    <div id="statusArea">
+        <p>Job Status: <span id="jobStatus" class="status-queued">Awaiting upload...</span></p>
+        <p id="jobIdDisplay"></p>
+        <textarea id="results" placeholder="Extracted results will appear here..." rows="10" cols="70" disabled></textarea>
+    </div>
+    
+<script>
+    // ⚠️ WARNING: DO NOT USE THESE KEYS IN A REAL PRODUCTION APP WITHOUT SECURING THEM
+    // These keys are read from the .env file in the backend, but are needed here for client-side Realtime.
+    const SUPABASE_URL = "https://cdftqhevgtklpuhexwxm.supabase.co";
+    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNkZnRxaGV2Z3RrbHB1aGV4d3htIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ0MzQ5NDYsImV4cCI6MjA4MDAxMDk0Nn0.FH-bWkD5b_D2bJQoMkGJkUdOiKbxWRR7MCZcpeHPrY";
+    
+    // FastAPI API URL (Use localhost:8000 if running locally)
+    const BACKEND_API_URL = "http://localhost:8000/api/v1/jobs/upload"; 
+    
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    async function uploadFile() {
+        const fileInput = document.getElementById('mediaFile');
+        const file = fileInput.files[0];
+        
+        if (!file) {
+            alert("Please select a file first.");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        document.getElementById('jobStatus').className = 'status-queued';
+        document.getElementById('jobStatus').textContent = 'Uploading and starting job...';
+        document.getElementById('results').value = '';
+        
+        try {
+            // 1. Send file to the FastAPI endpoint
+            const response = await fetch(BACKEND_API_URL, {
+                method: 'POST',
+                body: formData
+            });
+
+            if (!response.ok) throw new Error(`API Error: ${response.statusText}`);
+            
+            const data = await response.json();
+            const jobId = data.job_id;
+            
+            document.getElementById('jobIdDisplay').textContent = `Job ID: ${jobId}`;
+            document.getElementById('jobStatus').textContent = 'Job QUEUED...';
+            
+            // 2. Activate Realtime Listener
+            setupRealtimeListener(jobId);
+
+        } catch (error) {
+            document.getElementById('jobStatus').className = 'status-failed';
+            document.getElementById('jobStatus').textContent = `Error: ${error.message}`;
+            console.error('Upload Error:', error);
+        }
+    }
+
+    function setupRealtimeListener(jobId) {
+        // Unsubscribe from previous channels to avoid conflicts
+        supabase.removeAllChannels(); 
+        
+        // Subscribe to changes on the 'jobs' table filtered by the new job ID
+        supabase.channel('public:jobs')
+            .on('postgres_changes', { 
+                event: 'UPDATE', 
+                schema: 'public', 
+                table: 'jobs',
+                filter: `id=eq.${jobId}` 
+            }, (payload) => {
+                const newStatus = payload.new.status;
+                const resultText = payload.new.result_text;
+                
+                document.getElementById('jobStatus').textContent = `Status: ${newStatus}`;
+                document.getElementById('jobStatus').className = `status-${newStatus.toLowerCase()}`;
+
+                if (newStatus === 'COMPLETED') {
+                    document.getElementById('results').value = resultText || 'Processing complete.';
+                } else if (newStatus === 'FAILED') {
+                    document.getElementById('results').value = 'Processing FAILED. Check server logs.';
+                }
+            })
+            .subscribe();
+    }
+</script>
+</body>
+</html>

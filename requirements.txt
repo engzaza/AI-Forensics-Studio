@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pydantic-settings
+supabase-py
+celery
+redis
+ffmpeg-python
+# Add your AI libraries here (e.g., vosk, opencv-python)
